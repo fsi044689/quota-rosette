@@ -16,6 +16,20 @@
 
 Native, local-first macOS menu bar monitor for Codex, Claude, and Sub2API quotas, built around an existing [CC Switch](https://github.com/farion1231/cc-switch) setup. QuotaRosette reads CC Switch's SQLite database without modifying it, queries each supported usage endpoint independently, and also provides the `usage-monitor` JSON CLI.
 
+## Screenshots
+
+<p align="center">
+  <img src="docs/images/overview.png" width="700" alt="QuotaRosette Overview mode with official quota rings and Sub2API daily spend rows">
+</p>
+<p align="center"><strong>Overview</strong></p>
+
+<p align="center">
+  <img src="docs/images/all.png" width="520" alt="QuotaRosette All mode with detailed official and Sub2API quota rails">
+</p>
+<p align="center"><strong>All</strong></p>
+
+<p align="center"><sub>Provider names, usage values, limits, balances, and reset times shown above are synthetic.</sub></p>
+
 ## Support matrix
 
 | Source | Which CC Switch providers are monitored | Credential/config source | Menu bar metric |

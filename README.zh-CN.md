@@ -16,6 +16,20 @@
 
 QuotaRosette 是围绕已有 [CC Switch](https://github.com/farion1231/cc-switch) 配置构建的原生、本地优先 macOS 菜单栏监控器，用于查看 Codex、Claude 和 Sub2API 配额。它只读访问 CC Switch SQLite 数据库，独立查询每个受支持的用量端点，并提供 `usage-monitor` JSON CLI。
 
+## 界面截图
+
+<p align="center">
+  <img src="docs/images/overview.png" width="700" alt="QuotaRosette 概览模式，显示官方额度圆环和 Sub2API 当日消费轨">
+</p>
+<p align="center"><strong>概览</strong></p>
+
+<p align="center">
+  <img src="docs/images/all.png" width="520" alt="QuotaRosette 全部模式，显示官方与 Sub2API 的详细额度轨">
+</p>
+<p align="center"><strong>全部</strong></p>
+
+<p align="center"><sub>截图中的 provider 名称、用量、上限、余额和重置时间均为合成数据。</sub></p>
+
 ## 支持矩阵
 
 | 来源 | 监控哪些 CC Switch provider | 凭据/配置来源 | 菜单栏指标 |
