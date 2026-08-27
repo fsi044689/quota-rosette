@@ -9,6 +9,127 @@ import Testing
 private let disabledProviderIDsKey = "AIUsageMonitor.disabledProviderIDs"
 private let menuBarRotationSecondsKey = "AIUsageMonitor.menuBarRotationSeconds"
 
+@Test("App language uses Chinese only when the first preferred identifier starts with zh")
+func appLanguageResolution() {
+  for identifier in ["zh-Hans", "zh-Hant", "zh-CN", "zh-TW"] {
+    #expect(AppLanguage.resolve(preferredLanguages: [identifier]) == .chinese)
+  }
+  #expect(AppLanguage.resolve(preferredLanguages: ["en"]) == .english)
+  #expect(AppLanguage.resolve(preferredLanguages: ["ja"]) == .english)
+  #expect(AppLanguage.resolve(preferredLanguages: ["ZH-hans"]) == .chinese)
+  #expect(AppLanguage.resolve(preferredLanguages: []) == .english)
+  #expect(AppLanguage.resolve(preferredLanguages: [""]) == .english)
+  #expect(AppLanguage.resolve(preferredLanguages: ["ja", "zh-CN"]) == .english)
+}
+
+@MainActor
+@Test("Representative GUI strings and known errors are available in Chinese and English")
+func representativeAppStrings() {
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
+
+  #expect(SummaryMode.overview.title(strings: chinese) == "概览")
+  #expect(SummaryMode.all.title(strings: english) == "All")
+  #expect(chinese.seconds(3) == "3 秒")
+  #expect(english.seconds(5) == "5 seconds")
+  #expect(chinese.live == "LIVE")
+  #expect(english.live == "LIVE")
+  #expect(chinese.officialGrid == "官方额度")
+  #expect(english.officialGrid == "OFFICIAL QUOTA OVERVIEW")
+  #expect(chinese.sub2APIBlocks == "Sub2API 今日用量")
+  #expect(english.sub2APIBlocks == "SUB2API DAILY USAGE")
+  #expect(chinese.codexRails == "CODEX 额度明细")
+  #expect(english.codexRails == "CODEX QUOTA DETAILS")
+  #expect(chinese.claudeRails == "CLAUDE 额度明细")
+  #expect(english.claudeRails == "CLAUDE QUOTA DETAILS")
+  #expect(chinese.officialAndRelay == "官方 + Relay")
+  #expect(english.officialAndRelay == "OFFICIAL + RELAY")
+  #expect(chinese.spendAndLimit == "消费 / 上限")
+  #expect(english.spendAndLimit == "SPEND / LIMIT")
+  let tabFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
+  for title in [chinese.overview, chinese.all, english.overview, english.all] {
+    let width = (title as NSString).size(withAttributes: [.font: tabFont]).width
+    #expect(width <= 54, "Localized tab title exceeds its fixed width: \(title), \(width)pt")
+  }
+  #expect(
+    chinese.dailyUsageAccessibility(provider: "Codex", value: "$1.00") == "Codex，今日已用和上限：$1.00")
+  #expect(
+    english.dailyUsageAccessibility(provider: "Codex", value: "$1.00")
+      == "Codex, today's usage and limit: $1.00")
+
+  let known = UsageError(code: "network_error", message: "socket details", transient: true)
+  #expect(chinese.errorMessage(for: known) == "网络连接失败，请稍后重试")
+  #expect(english.errorMessage(for: known) == "Network request failed. Try again later")
+  let unknown = UsageError(code: "future_credential_error", message: "future fallback")
+  #expect(chinese.errorMessage(for: unknown) == "future fallback")
+  #expect(english.errorMessage(for: unknown) == "future fallback")
+  let expired = UsageError(code: "credentials_expired", message: "expired")
+  #expect(
+    ProviderErrorLine.displayText(for: expired, strings: chinese) == "请通过 CC Switch 重新登录")
+  #expect(
+    ProviderErrorLine.displayText(for: expired, strings: english)
+      == "Sign in again through CC Switch")
+
+  let englishOutputs = [
+    english.overview, english.all, english.live, english.quit, english.showOverview,
+    english.showAll,
+    english.noAvailableProviders, english.menuBarRotation, english.rotationInterval,
+    english.appearance, english.frostedGlass, english.chooseProviders, english.codexRails,
+    english.officialAndRelay, english.claudeRails, english.officialGrid,
+    english.fiveHourAndSevenDay, english.fiveHourShort, english.sevenDayShort,
+    english.sub2APIBlocks, english.spendAndLimit, english.fetchingUsage, english.noData,
+    english.clickRefresh, english.noEnabledProviders, english.chooseFromMenu, english.refreshing,
+    english.refresh, english.refreshingEllipsis, english.noDisplayableUsage, english.current,
+    english.cached, english.error, english.currentProvider, english.staleData, english.queryFailed,
+    english.noUsage, english.resetUnknown, english.balance, english.today, english.thisWeek,
+    english.thisMonth, english.extra, english.credits, english.enabled, english.unlimited,
+    english.railBalanceCode, english.railCreditsCode, english.railDailyCode,
+    english.railWeeklyCode, english.railMonthlyCode, english.railExtraCode,
+    english.cachedRefreshFailure, english.countdownUnknown, english.countdownElapsed,
+    english.countdownImminent, english.countdownUnknownSpoken, english.countdownImminentSpoken,
+    english.reset, english.resetsWithinMinute, english.neverUpdated, english.justUpdated,
+    english.updated, english.modeAccessibility("Overview"), english.seconds(3),
+    english.sourceWarning(hasCachedData: true),
+    english.dailyUsageAccessibility(provider: "Codex", value: nil),
+    english.gaugeNoUsage(provider: "Codex", label: "5H"),
+    english.gaugeUsage(provider: "Codex", label: "5H", percent: 42, countdown: "1h"),
+    english.countdownSpoken("1h"), english.compactDuration(days: 1, hours: 2, minutes: 3),
+    english.shortDuration(26 * 60 * 60) ?? "", english.resetText(duration: "1h"),
+    english.updatedText(duration: "1h"), english.windowName("five_hour"),
+    english.windowCode("five_hour"), english.used("$1.00"), english.plan("Plus"),
+    english.windowHelp(name: "5 hours", percent: "42%", reset: "Resets in 1h"),
+    english.extraUsage("$1.00"), english.credits("$1.00"),
+    english.metricValue(label: "Today", value: "$1.00"),
+    english.balanceHelp(value: "$1.00 / $2.00", usedPercent: "50%"),
+    english.errorMessage(for: known), english.errorMessage(for: unknown),
+  ]
+  for output in englishOutputs {
+    #expect(!containsLocalizedCJKCopy(output), "English GUI output contains Chinese: \(output)")
+  }
+}
+
+private func containsLocalizedCJKCopy(_ value: String) -> Bool {
+  value.unicodeScalars.contains { scalar in
+    switch scalar.value {
+    case 0x2E80...0x2EFF, 0x2F00...0x2FDF, 0x3000...0x303F, 0x3400...0x4DBF,
+      0x4E00...0x9FFF, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFFEF,
+      0x20000...0x2FA1F:
+      return true
+    default: return false
+    }
+  }
+}
+
+@Test("Localized CJK copy detection covers full-width punctuation and compatibility ideographs")
+func localizedCJKCopyDetectionCoverage() {
+  for value in ["Plan：Plus", "Codex，today", "Done。", "Balance（total）", "\u{FA0C}", "概览"] {
+    #expect(containsLocalizedCJKCopy(value), "CJK copy was not detected: \(value)")
+  }
+  for value in ["Balance", "5H / 7D", "OFFICIAL + RELAY", "Sub2API"] {
+    #expect(!containsLocalizedCJKCopy(value), "ASCII copy was misclassified: \(value)")
+  }
+}
+
 @Test("SnapshotCache round-trips snapshots through an isolated temporary path")
 func snapshotCacheRoundTrip() throws {
   let temporaryDirectory = try TemporaryDirectory()
@@ -113,11 +234,16 @@ func usageFormatNumericBoundaries() {
 @MainActor
 @Test("UsageFormat handles labels, balances, dates, and explicit time thresholds")
 func usageFormatValueBoundaries() {
-  #expect(UsageFormat.windowName("five_hour") == "5 小时")
-  #expect(UsageFormat.windowName("1_day") == "1 天")
-  #expect(UsageFormat.windowName("12_hour") == "12 小时")
-  #expect(UsageFormat.windowName("unknown") == "窗口")
-  #expect(UsageFormat.windowName("custom_window") == "custom window")
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
+  #expect(UsageFormat.windowName("five_hour", strings: chinese) == "5 小时")
+  #expect(UsageFormat.windowName("1_day", strings: chinese) == "1 天")
+  #expect(UsageFormat.windowName("12_hour", strings: chinese) == "12 小时")
+  #expect(UsageFormat.windowName("unknown", strings: chinese) == "窗口")
+  #expect(UsageFormat.windowName("five_hour", strings: english) == "5 hours")
+  #expect(UsageFormat.windowName("1_day", strings: english) == "1 day")
+  #expect(UsageFormat.windowName("unknown", strings: english) == "Window")
+  #expect(UsageFormat.windowName("custom_window", strings: english) == "custom window")
 
   #expect(UsageFormat.moneyPair(used: nil, limit: nil, unit: "USD") == nil)
   #expect(UsageFormat.moneyPair(used: 1, limit: nil, unit: "USD") == "$1.00")
@@ -138,10 +264,24 @@ func usageFormatValueBoundaries() {
       == Date(timeIntervalSince1970: 1_704_164_645))
 
   let now = Date(timeIntervalSince1970: 2_000_000_000)
-  #expect(UsageFormat.resetText(to: now, now: now) == "已重置")
-  #expect(UsageFormat.resetText(to: now.addingTimeInterval(59), now: now) == "1 分钟内重置")
-  #expect(UsageFormat.updatedText(nil, now: now) == "尚未更新")
-  #expect(UsageFormat.updatedText(now, now: now) == "刚刚更新")
+  #expect(UsageFormat.resetText(to: now, now: now, strings: chinese) == "已重置")
+  #expect(
+    UsageFormat.resetText(to: now.addingTimeInterval(59), now: now, strings: chinese)
+      == "1 分钟内重置")
+  #expect(UsageFormat.updatedText(nil, now: now, strings: chinese) == "尚未更新")
+  #expect(UsageFormat.updatedText(now, now: now, strings: chinese) == "刚刚更新")
+  #expect(UsageFormat.resetText(to: now, now: now, strings: english) == "Reset")
+  #expect(
+    UsageFormat.resetText(to: now.addingTimeInterval(3600), now: now, strings: english)
+      == "Resets in 1h")
+  #expect(UsageFormat.updatedText(nil, now: now, strings: english) == "Not updated yet")
+  #expect(
+    UsageFormat.updatedText(now.addingTimeInterval(-3600), now: now, strings: english)
+      == "Updated 1h ago")
+  #expect(
+    UsageFormat.balanceText(Balance(used: 2, unit: "USD"), strings: chinese) == "已用 $2.00")
+  #expect(
+    UsageFormat.balanceText(Balance(used: 2, unit: "USD"), strings: english) == "Used $2.00")
 }
 
 @MainActor
@@ -747,9 +887,9 @@ func menuBarBrandIconResourceKeys() {
 
 @MainActor
 @Test("Missing bundle resources fall back to SF Symbols that actually resolve")
-func menuBarBrandIconFallsBackToSymbols() {
-  let empty = try? TemporaryDirectory()
-  let bundle = try? #require(Bundle(url: #require(empty).url))
+func menuBarBrandIconFallsBackToSymbols() throws {
+  let empty = try TemporaryDirectory()
+  let bundle = try #require(Bundle(url: empty.url))
   let categories = [
     MenuBarProviderCategory(app: .codex, kind: .officialSubscription),
     MenuBarProviderCategory(app: .codex, kind: .sub2api),
@@ -758,7 +898,7 @@ func menuBarBrandIconFallsBackToSymbols() {
 
   for category in categories {
     // 空 bundle 取不到资源时必须安静返回 nil，而不是崩溃或返回空白图
-    #expect(MenuBarBrandIcon.image(for: category, in: bundle ?? .main) == nil)
+    #expect(MenuBarBrandIcon.image(for: category, in: bundle) == nil)
     let fallback = MenuBarProviderSymbol.name(for: category)
     #expect(NSImage(systemSymbolName: fallback, accessibilityDescription: nil) != nil)
   }
@@ -898,7 +1038,8 @@ func menuBarRelayMarkGeometry() throws {
   #expect(whole.maxRadius < ringInnerEdge, "relay route touches the ring stroke")
 }
 
-@Test("QuotaRosette branding preserves compatible executable and bundle identifiers")
+@MainActor
+@Test("QuotaRosette branding loads the formal app icon with a fixed header footprint")
 func quotaRosetteBrandingContract() throws {
   let root = repositoryRoot()
   let package = try String(
@@ -916,10 +1057,35 @@ func quotaRosetteBrandingContract() throws {
   #expect(info.contains("<string>com.sylar.ai-usage-monitor</string>"))
   #expect(info.contains("<key>CFBundleIconFile</key>"))
   #expect(info.contains("<string>QuotaRosette.icns</string>"))
-  #expect(summary.contains("Text(\"Q\")"))
+  #expect(!summary.contains("Text(\"Q\")"))
+  #expect(summary.contains("AppBrandLogoView()"))
   #expect(summary.contains("Text(\"QuotaRosette\")"))
-  #expect(summary.contains("Text(\"LIVE\")"))
+  #expect(summary.contains("Text(strings.live)"))
   #expect(summary.contains(".fixedSize(horizontal: true, vertical: false)"))
+
+  let tabTextStart = try #require(summary.range(of: "Text(mode.title(strings: strings))"))
+  let tabFrame = try #require(
+    summary.range(
+      of: ".frame(width: 54, height: 26)", range: tabTextStart.lowerBound..<summary.endIndex))
+  let tabModifiers = summary[tabTextStart.lowerBound..<tabFrame.upperBound]
+  #expect(tabModifiers.contains(".lineLimit(1)"))
+  #expect(tabModifiers.contains(".minimumScaleFactor(0.85)"))
+  #expect(summary.contains(".frame(width: 108, height: 28)"))
+
+  let sourceIcon = root.appendingPathComponent("Resources/Brand/QuotaRosette.icns")
+  let image = try #require(AppBrandLogo.image(at: sourceIcon))
+  #expect(image.isValid)
+  let hosted = NSHostingView(rootView: AppBrandLogoView(image: image))
+  #expect(hosted.fittingSize == NSSize(width: 25, height: 25))
+
+  let emptyDirectory = try TemporaryDirectory()
+  let emptyBundle = try #require(Bundle(url: emptyDirectory.url))
+  #expect(AppBrandLogo.image(in: emptyBundle) == nil)
+
+  let builtApp = root.appendingPathComponent("dist/QuotaRosette.app")
+  if let bundle = Bundle(url: builtApp), FileManager.default.fileExists(atPath: builtApp.path) {
+    #expect(AppBrandLogo.image(in: bundle) != nil)
+  }
 }
 
 @MainActor
@@ -1449,12 +1615,14 @@ private func sqlQuote(_ value: String) -> String {
 @MainActor
 @Test("Overview countdown keeps day/hour/minute units and covers every degenerate state")
 func compactCountdownStates() {
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
   let now = Date(timeIntervalSince1970: 2_000_000_000)
   let minute: TimeInterval = 60
   let hour: TimeInterval = 3600
   let day: TimeInterval = 86400
   func text(_ seconds: TimeInterval) -> String {
-    CompactCountdown.text(to: now.addingTimeInterval(seconds), now: now)
+    CompactCountdown.text(to: now.addingTimeInterval(seconds), now: now, strings: chinese)
   }
 
   // 天 + 时 + 分，零单位省略
@@ -1473,31 +1641,49 @@ func compactCountdownStates() {
   #expect(!text(5 * day + 8 * hour + 12 * minute + 59).contains("秒"))
 
   // 不足一分钟 / 已过期
-  #expect(text(59) == CompactCountdown.imminent)
-  #expect(text(1) == CompactCountdown.imminent)
-  #expect(text(0) == CompactCountdown.elapsed)
-  #expect(text(-hour) == CompactCountdown.elapsed)
+  #expect(text(59) == chinese.countdownImminent)
+  #expect(text(1) == chinese.countdownImminent)
+  #expect(text(0) == chinese.countdownElapsed)
+  #expect(text(-hour) == chinese.countdownElapsed)
 
   // 重置时间缺失或不可解析
-  #expect(CompactCountdown.text(resetsAt: nil, now: now) == CompactCountdown.unknown)
-  #expect(CompactCountdown.text(resetsAt: "", now: now) == CompactCountdown.unknown)
-  #expect(CompactCountdown.text(resetsAt: "not-a-date", now: now) == CompactCountdown.unknown)
+  #expect(
+    CompactCountdown.text(resetsAt: nil, now: now, strings: chinese) == chinese.countdownUnknown)
+  #expect(
+    CompactCountdown.text(resetsAt: "", now: now, strings: chinese) == chinese.countdownUnknown)
+  #expect(
+    CompactCountdown.text(resetsAt: "not-a-date", now: now, strings: chinese)
+      == chinese.countdownUnknown)
   #expect(
     CompactCountdown.text(
       resetsAt: "2024-01-02T03:04:05Z",
-      now: Date(timeIntervalSince1970: 1_704_164_645).addingTimeInterval(-4 * hour - 12 * minute))
+      now: Date(timeIntervalSince1970: 1_704_164_645).addingTimeInterval(-4 * hour - 12 * minute),
+      strings: chinese)
       == "4时12分")
 
   // VoiceOver 句子不能把这三种状态拼成病句
-  #expect(CompactCountdown.spoken("4时12分") == "4时12分后刷新")
-  #expect(CompactCountdown.spoken(CompactCountdown.imminent) == "1 分钟内刷新")
-  #expect(CompactCountdown.spoken(CompactCountdown.unknown) == "刷新时间未知")
-  #expect(CompactCountdown.spoken(CompactCountdown.elapsed) == CompactCountdown.elapsed)
+  #expect(CompactCountdown.spoken("4时12分", strings: chinese) == "4时12分后刷新")
+  #expect(
+    CompactCountdown.spoken(chinese.countdownImminent, strings: chinese) == "1 分钟内刷新")
+  #expect(
+    CompactCountdown.spoken(chinese.countdownUnknown, strings: chinese) == "刷新时间未知")
+  #expect(
+    CompactCountdown.spoken(chinese.countdownElapsed, strings: chinese)
+      == chinese.countdownElapsed)
+  #expect(
+    CompactCountdown.text(
+      to: now.addingTimeInterval(4 * hour + 12 * minute), now: now, strings: english)
+      == "4h12m")
+  #expect(CompactCountdown.spoken("4h12m", strings: english) == "Refreshes in 4h12m")
 
   // 概览的短文案不得反向改动"全部"模式沿用的 UsageFormat.resetText 文案
-  #expect(UsageFormat.resetText(to: now, now: now) == "已重置")
-  #expect(UsageFormat.resetText(to: now.addingTimeInterval(59), now: now) == "1 分钟内重置")
-  #expect(UsageFormat.resetText(to: now.addingTimeInterval(hour), now: now).hasSuffix("后重置"))
+  #expect(UsageFormat.resetText(to: now, now: now, strings: chinese) == "已重置")
+  #expect(
+    UsageFormat.resetText(to: now.addingTimeInterval(59), now: now, strings: chinese)
+      == "1 分钟内重置")
+  #expect(
+    UsageFormat.resetText(to: now.addingTimeInterval(hour), now: now, strings: chinese)
+      .hasSuffix("后重置"))
 }
 
 @MainActor
@@ -1934,9 +2120,11 @@ private func richUsageFixture(now: Date) -> ProviderUsage {
 @MainActor
 @Test("All-mode rails keep every displayable field: windows, plan, balance, limits, extra, credits")
 func railMetricRowsPreserveEveryField() throws {
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
   let now = Date(timeIntervalSince1970: 2_000_000_000)
   let usage = richUsageFixture(now: now)
-  let rows = RailMetricModel.rows(for: usage, now: now)
+  let rows = RailMetricModel.rows(for: usage, now: now, strings: chinese)
 
   // 四个窗口 + 余额 + 今日/本周/本月 + 额外用量 + 积分 = 10 条，一条都不能少
   #expect(rows.count == 10, "rail rows: \(rows.map(\.id))")
@@ -1978,7 +2166,7 @@ func railMetricRowsPreserveEveryField() throws {
     provider: usage.provider, status: .ok,
     balance: Balance(total: nil, used: nil, remaining: 60, unit: "USD"))
   let partialRow = try #require(
-    RailMetricModel.rows(for: partial, now: now).first { $0.id == "balance" })
+    RailMetricModel.rows(for: partial, now: now, strings: chinese).first { $0.id == "balance" })
   #expect(partialRow.caption == "$60.00")
   #expect(partialRow.percentText == nil)
   #expect(partialRow.help == "余额（剩余 / 总额）：$60.00")
@@ -1987,6 +2175,45 @@ func railMetricRowsPreserveEveryField() throws {
   #expect(rows.first { $0.id == "sub2api-monthly" }?.caption == "$88.10 / $200.00")
   #expect(rows.first { $0.id == "extra" }?.caption == "$12.50 / $50.00")
   #expect(rows.first { $0.id == "credits" }?.caption == "$8.00")
+
+  let englishRows = RailMetricModel.rows(for: usage, now: now, strings: english)
+  let expectedCodes = [
+    "balance": "BAL", "sub2api-daily": "DAY", "sub2api-weekly": "WK",
+    "sub2api-monthly": "MO", "extra": "XTRA", "credits": "CRED",
+  ]
+  for localizedRows in [rows, englishRows] {
+    #expect(localizedRows[0].code == "5H")
+    #expect(localizedRows[1].code == "7D")
+    #expect(localizedRows[3].code == "30D")
+    for (id, code) in expectedCodes {
+      #expect(localizedRows.first { $0.id == id }?.code == code, "Unexpected code for \(id)")
+    }
+  }
+  #expect(
+    englishRows.first { $0.id == "balance" }?.help
+      == "Balance (remaining / total): $60.00 / $100.00, 40% used")
+  #expect(englishRows.first { $0.id == "sub2api-daily" }?.help == "Today: $3.42 / $10.00")
+  #expect(englishRows.first { $0.id == "sub2api-weekly" }?.help == "This week: $21.40 / $60.00")
+  #expect(
+    englishRows.first { $0.id == "sub2api-monthly" }?.help == "This month: $88.10 / $200.00")
+  #expect(englishRows.first { $0.id == "extra" }?.help == "Extra usage: $12.50 / $50.00")
+  #expect(englishRows.first { $0.id == "credits" }?.help == "Credits: $8.00")
+
+  let codeFont = NSFont.monospacedSystemFont(ofSize: 8, weight: .heavy)
+  for code in Set(rows.map(\.code) + englishRows.map(\.code)) {
+    let width = (code as NSString).size(withAttributes: [.font: codeFont]).width
+    #expect(
+      width <= RailLayout.codeWidth, "Rail code exceeds 26pt without scaling: \(code), \(width)pt")
+  }
+  let source = try String(
+    contentsOf: repositoryRoot().appendingPathComponent(
+      "Sources/UsageMonitorApp/UI/UsageRow.swift"),
+    encoding: .utf8)
+  let codeStart = try #require(source.range(of: "Text(row.code)"))
+  let codeEnd = try #require(
+    source.range(
+      of: ".frame(width: RailLayout.codeWidth", range: codeStart.lowerBound..<source.endIndex))
+  #expect(!source[codeStart.lowerBound..<codeEnd.upperBound].contains("minimumScaleFactor"))
 
   // plan 优先用 official.planType，仍然可见
   #expect(RailMetricModel.planText(for: usage) == "max_20x")
@@ -2502,11 +2729,19 @@ func menuBarStaleDerivedFromStore() async throws {
   #expect(MenuBarRingPlan.make(for: fresh).track == .solid)
 
   // tooltip / 无障碍必须说清楚三种异常
-  #expect(MenuBarLabel.description(for: nil) == "QuotaRosette")
-  #expect(MenuBarLabel.description(for: stale).contains("数据陈旧"))
-  #expect(MenuBarLabel.description(for: fresh) == "\(fresh.name) · 33%")
-  #expect(MenuBarLabel.description(for: ringState(nil, status: .error)).contains("查询失败"))
-  #expect(MenuBarLabel.description(for: ringState(nil)).contains("暂无用量"))
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
+  #expect(MenuBarLabel.description(for: nil, strings: chinese) == "QuotaRosette")
+  #expect(MenuBarLabel.description(for: stale, strings: chinese).contains("数据陈旧"))
+  #expect(MenuBarLabel.description(for: fresh, strings: chinese) == "\(fresh.name) · 33%")
+  #expect(
+    MenuBarLabel.description(for: ringState(nil, status: .error), strings: chinese)
+      .contains("查询失败"))
+  #expect(MenuBarLabel.description(for: ringState(nil), strings: chinese).contains("暂无用量"))
+  #expect(MenuBarLabel.description(for: stale, strings: english).contains("Stale data"))
+  #expect(
+    MenuBarLabel.description(for: ringState(nil, status: .error), strings: english)
+      .contains("Query failed"))
 }
 
 @MainActor
@@ -2598,6 +2833,153 @@ func menuBarLabelHasNoContinuousRendering() throws {
   for banned in ["TimelineView", "Timer", "withAnimation", ".animation(", "repeatForever"] {
     #expect(!code.contains(banned), "菜单栏标签不允许出现 \(banned)")
   }
+}
+
+@Test("GUI copy is centralized outside views and known errors never show raw core messages")
+func guiCopyIsCentralized() throws {
+  let root = repositoryRoot().appendingPathComponent("Sources/UsageMonitorApp")
+  let allowedDirectCopy = [
+    "Text(\"QuotaRosette\")", "Section(\"Codex\")", "Section(\"Claude\")",
+  ]
+  let directCopyPatterns = try [
+    #"\b(?:Text|Label|Button|Menu|Section|Toggle|Picker|MenuBarExtra)\s*\(\s*(?:verbatim\s*:\s*)?\x22"#,
+    #"\.(?:help|accessibilityLabel|accessibilityHint|accessibilityValue|navigationTitle|confirmationDialog)\s*\(\s*\x22"#,
+  ].map {
+    try NSRegularExpression(pattern: $0)
+  }
+  let messageAccess = try NSRegularExpression(pattern: #"\?\s*\.\s*message\b|\.\s*message\b"#)
+
+  for example in ["staleError.message", "usage.error?.message", "self.error.message"] {
+    let range = NSRange(example.startIndex..., in: example)
+    #expect(messageAccess.firstMatch(in: example, range: range) != nil)
+  }
+  let commentFixture = """
+    let value = "English" // 中文：注释，忽略。
+    /* 中文（块注释） */
+    """
+  #expect(!containsLocalizedCJKCopy(strippingSwiftComments(commentFixture)))
+  #expect(containsLocalizedCJKCopy(strippingSwiftComments("let value = \"中文：保留\"")))
+
+  let enumerator = try #require(
+    FileManager.default.enumerator(
+      at: root, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]))
+  var files: [URL] = []
+  while let url = enumerator.nextObject() as? URL {
+    guard url.pathExtension == "swift", !url.path.contains("/Localization/") else { continue }
+    files.append(url)
+  }
+  #expect(!files.isEmpty)
+
+  for file in files.sorted(by: { $0.path < $1.path }) {
+    let relativePath = file.path.replacingOccurrences(of: root.path + "/", with: "")
+    var source = strippingSwiftComments(
+      try String(contentsOf: file, encoding: .utf8))
+    #expect(
+      !containsLocalizedCJKCopy(source),
+      "\(relativePath) contains localized CJK copy outside Localization")
+    for allowed in allowedDirectCopy {
+      source = source.replacingOccurrences(of: allowed, with: "")
+    }
+    let sourceRange = NSRange(source.startIndex..., in: source)
+    for pattern in directCopyPatterns {
+      #expect(
+        pattern.firstMatch(in: source, range: sourceRange) == nil,
+        "\(relativePath) contains direct GUI copy")
+    }
+    #expect(
+      messageAccess.firstMatch(in: source, range: sourceRange) == nil,
+      "\(relativePath) directly accesses a .message member")
+    #expect(!source.contains("Locale.preferredLanguages"), "\(relativePath) selects a language")
+    #expect(!source.contains("AppLanguage.resolve"), "\(relativePath) selects a language")
+  }
+}
+
+private func strippingSwiftComments(_ source: String) -> String {
+  enum State {
+    case code
+    case lineComment
+    case blockComment
+    case string
+    case multilineString
+  }
+
+  let characters = Array(source)
+  var result = ""
+  var state = State.code
+  var blockDepth = 0
+  var index = 0
+
+  func matches(_ token: [Character], at index: Int) -> Bool {
+    guard index + token.count <= characters.count else { return false }
+    return Array(characters[index..<(index + token.count)]) == token
+  }
+
+  let lineComment: [Character] = ["/", "/"]
+  let blockComment: [Character] = ["/", "*"]
+  let blockCommentEnd: [Character] = ["*", "/"]
+  let multilineQuote: [Character] = ["\"", "\"", "\""]
+
+  while index < characters.count {
+    switch state {
+    case .code:
+      if matches(lineComment, at: index) {
+        state = .lineComment
+        index += lineComment.count
+      } else if matches(blockComment, at: index) {
+        state = .blockComment
+        blockDepth = 1
+        index += blockComment.count
+      } else if matches(multilineQuote, at: index) {
+        result.append(contentsOf: multilineQuote)
+        state = .multilineString
+        index += multilineQuote.count
+      } else {
+        let character = characters[index]
+        result.append(character)
+        if character == "\"" { state = .string }
+        index += 1
+      }
+    case .lineComment:
+      if characters[index].isNewline {
+        result.append(characters[index])
+        state = .code
+      }
+      index += 1
+    case .blockComment:
+      if matches(blockComment, at: index) {
+        blockDepth += 1
+        index += blockComment.count
+      } else if matches(blockCommentEnd, at: index) {
+        blockDepth -= 1
+        index += blockCommentEnd.count
+        if blockDepth == 0 { state = .code }
+      } else {
+        if characters[index].isNewline { result.append(characters[index]) }
+        index += 1
+      }
+    case .string:
+      let character = characters[index]
+      result.append(character)
+      index += 1
+      if character == "\\", index < characters.count {
+        result.append(characters[index])
+        index += 1
+      } else if character == "\"" {
+        state = .code
+      }
+    case .multilineString:
+      if matches(multilineQuote, at: index) {
+        result.append(contentsOf: multilineQuote)
+        state = .code
+        index += multilineQuote.count
+      } else {
+        result.append(characters[index])
+        index += 1
+      }
+    }
+  }
+
+  return result
 }
 
 // MARK: - 菜单栏口径与品牌 bay 的一致性

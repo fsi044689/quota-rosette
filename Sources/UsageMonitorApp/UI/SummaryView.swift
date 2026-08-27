@@ -4,6 +4,7 @@ import UsageCore
 
 @MainActor struct SummaryView: View {
   @ObservedObject var store: UsageStore
+  private let strings = AppStrings.current
   @AppStorage("AIUsageMonitor.summaryMode") private var summaryMode: SummaryMode = .overview
   @AppStorage(SummaryPreferences.glassEffectKey) private var glassEffectEnabled =
     SummaryPreferences.glassEffectDefault
@@ -47,15 +48,11 @@ import UsageCore
   private var header: some View {
     HStack(spacing: 8) {
       HStack(spacing: 7) {
-        Text("Q")
-          .font(.system(size: 12, weight: .black, design: .rounded))
-          .foregroundStyle(.white)
-          .frame(width: 25, height: 25)
-          .background(Color.black)
+        AppBrandLogoView()
         Text("QuotaRosette")
           .font(.system(size: 13, weight: .bold))
           .lineLimit(1)
-        Text("LIVE")
+        Text(strings.live)
           .font(.system(size: 7, weight: .black, design: .monospaced))
           .foregroundStyle(Color.green)
           .padding(.horizontal, 3)
@@ -69,7 +66,7 @@ import UsageCore
         Task { await store.refresh(force: true) }
       }
       providerMenu
-      IconButton(systemName: "power", help: "退出") {
+      IconButton(systemName: "power", help: strings.quit) {
         NSApplication.shared.terminate(nil)
       }
     }
@@ -86,10 +83,12 @@ import UsageCore
         Button {
           summaryMode = mode
         } label: {
-          Text(mode.title)
+          Text(mode.title(strings: strings))
             .font(.system(size: 11, weight: summaryMode == mode ? .semibold : .regular))
             .foregroundStyle(summaryMode == mode ? Color.primary : Color.secondary)
-            .frame(width: 38, height: 26)
+            .lineLimit(1)
+            .minimumScaleFactor(0.85)
+            .frame(width: 54, height: 26)
             .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
               Rectangle()
@@ -100,18 +99,18 @@ import UsageCore
         .buttonStyle(.plain)
         // 选中态由底部下划线表达，系统焦点环没有产品语义
         .focusable(false)
-        .help(mode == .overview ? "显示关键额度" : "显示完整明细")
-        .accessibilityLabel("显示\(mode.title)")
+        .help(mode == .overview ? strings.showOverview : strings.showAll)
+        .accessibilityLabel(strings.modeAccessibility(mode.title(strings: strings)))
         .accessibilityAddTraits(summaryMode == mode ? .isSelected : [])
       }
     }
-    .frame(width: 76, height: 28)
+    .frame(width: 108, height: 28)
   }
 
   private var providerMenu: some View {
     Menu {
       if store.descriptors.isEmpty {
-        Text("没有可用的 provider")
+        Text(strings.noAvailableProviders)
       } else {
         Section("Codex") {
           providerToggles(for: .codex)
@@ -120,30 +119,31 @@ import UsageCore
           providerToggles(for: .claude)
         }
       }
-      Section("菜单栏轮换") {
+      Section(strings.menuBarRotation) {
         Picker(
-          "切换间隔",
+          strings.rotationInterval,
           selection: Binding(
             get: { store.menuBarRotationSeconds },
             set: { store.setMenuBarRotationSeconds($0) }
           )
         ) {
-          Text("3 秒").tag(3)
-          Text("5 秒").tag(5)
+          Text(strings.seconds(3)).tag(3)
+          Text(strings.seconds(5)).tag(5)
         }
       }
-      Section("外观") {
-        Toggle("毛玻璃效果", isOn: $glassEffectEnabled)
+      Section(strings.appearance) {
+        Toggle(strings.frostedGlass, isOn: $glassEffectEnabled)
       }
     } label: {
       Image(systemName: "line.3.horizontal.decrease.circle")
         .font(.system(size: 12, weight: .medium))
+        .accessibilityLabel(strings.chooseProviders)
     }
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .frame(width: 22, height: 22)
     .foregroundStyle(.secondary)
-    .help("选择要显示的 provider")
+    .help(strings.chooseProviders)
   }
 
   @ViewBuilder private func providerToggles(for app: AppKind) -> some View {
@@ -266,13 +266,13 @@ import UsageCore
     let claude = SummaryWindowLayout.claudeRail(providers)
     return VStack(alignment: .leading, spacing: 0) {
       group(
-        title: "CODEX BRAND RAILS", app: .codex, note: "OFFICIAL + RELAY", providers: codex,
+        title: strings.codexRails, app: .codex, note: strings.officialAndRelay, providers: codex,
         now: now)
       if !codex.isEmpty && !claude.isEmpty {
         SummarySurface.raised.frame(height: RailLayout.groupGap)
       }
       group(
-        title: "CLAUDE BRAND RAILS", app: .claude, note: "CC SWITCH", providers: claude, now: now)
+        title: strings.claudeRails, app: .claude, note: "CC Switch", providers: claude, now: now)
     }
     .background(SummarySurface.opaque)
   }
@@ -294,13 +294,14 @@ import UsageCore
 
   @ViewBuilder private var emptyState: some View {
     if store.snapshot == nil && store.isRefreshing {
-      EmptyState(systemName: "arrow.triangle.2.circlepath", title: "正在获取用量…", message: nil)
+      EmptyState(
+        systemName: "arrow.triangle.2.circlepath", title: strings.fetchingUsage, message: nil)
     } else if store.snapshot == nil {
-      EmptyState(systemName: "gauge", title: "暂无数据", message: "点击右上角刷新")
+      EmptyState(systemName: "gauge", title: strings.noData, message: strings.clickRefresh)
     } else {
       EmptyState(
-        systemName: "line.3.horizontal.decrease.circle", title: "没有启用的 provider",
-        message: "在右上角菜单中选择")
+        systemName: "line.3.horizontal.decrease.circle", title: strings.noEnabledProviders,
+        message: strings.chooseFromMenu)
     }
   }
 
@@ -313,7 +314,7 @@ import UsageCore
       }
       Spacer(minLength: 0)
       if store.isRefreshing {
-        Text("刷新中")
+        Text(strings.refreshing)
           .font(.caption)
           .foregroundStyle(.tertiary)
       }
@@ -322,6 +323,44 @@ import UsageCore
     .frame(height: SummaryWindowLayout.footerHeight)
     .background(SummaryShellSurface(glassEnabled: glassEffectEnabled))
     .overlay(alignment: .top) { CompactHairline() }
+  }
+}
+
+@MainActor enum AppBrandLogo {
+  static let resourceName = "QuotaRosette"
+  static let resourceExtension = "icns"
+  static let current = image(in: .main)
+
+  static func image(in bundle: Bundle) -> NSImage? {
+    image(
+      at: bundle.url(forResource: resourceName, withExtension: resourceExtension))
+  }
+
+  static func image(at url: URL?) -> NSImage? {
+    guard let url, let image = NSImage(contentsOf: url), image.isValid else { return nil }
+    return image
+  }
+}
+
+@MainActor struct AppBrandLogoView: View {
+  var image = AppBrandLogo.current
+
+  var body: some View {
+    Group {
+      if let image {
+        Image(nsImage: image)
+          .resizable()
+          .interpolation(.high)
+          .scaledToFit()
+      } else {
+        Image(systemName: "gauge")
+          .resizable()
+          .scaledToFit()
+          .padding(4)
+      }
+    }
+    .frame(width: 25, height: 25)
+    .accessibilityHidden(true)
   }
 }
 
@@ -564,6 +603,7 @@ struct IconButton: View {
     .foregroundStyle(.secondary)
     .focusable(false)
     .help(help)
+    .accessibilityLabel(help)
   }
 }
 
@@ -586,7 +626,8 @@ struct RefreshButton: View {
     .buttonStyle(.plain)
     .foregroundStyle(.secondary)
     .focusable(false)
-    .help(isRefreshing ? "正在刷新…" : "刷新")
+    .help(isRefreshing ? AppStrings.current.refreshingEllipsis : AppStrings.current.refresh)
+    .accessibilityLabel(AppStrings.current.refresh)
   }
 }
 
@@ -596,7 +637,7 @@ struct SourceWarning: View {
 
   var body: some View {
     Label(
-      hasCachedData ? "CC Switch 暂不可用，显示缓存数据" : "无法读取 CC Switch",
+      AppStrings.current.sourceWarning(hasCachedData: hasCachedData),
       systemImage: "externaldrive.badge.exclamationmark"
     )
     .font(.caption)
@@ -607,7 +648,7 @@ struct SourceWarning: View {
     .frame(height: SummaryWindowLayout.sourceWarningHeight)
     .background(Color.orange.opacity(0.08))
     .overlay(alignment: .bottom) { CompactHairline() }
-    .help(error.message)
+    .help(AppStrings.current.errorMessage(for: error))
   }
 }
 

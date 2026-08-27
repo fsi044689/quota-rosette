@@ -6,10 +6,10 @@ enum SummaryMode: String, CaseIterable {
   case overview
   case all
 
-  var title: String {
+  func title(strings: AppStrings = .current) -> String {
     switch self {
-    case .overview: return "概览"
-    case .all: return "全部"
+    case .overview: return strings.overview
+    case .all: return strings.all
     }
   }
 }
@@ -18,6 +18,7 @@ enum SummaryMode: String, CaseIterable {
 /// 数据层始终不透明，毛玻璃只作用在外壳，保证读数在任一外观下都清晰。
 @MainActor struct CompactSummaryView: View {
   @ObservedObject var store: UsageStore
+  private let strings = AppStrings.current
 
   var body: some View {
     let providers = store.displayedProviders
@@ -57,7 +58,8 @@ enum SummaryMode: String, CaseIterable {
 
   @ViewBuilder private func officialSection(providers: [ProviderUsage]) -> some View {
     if !providers.isEmpty {
-      CompactSectionHeader(title: "OFFICIAL BRAND BLOCK GRID", trailing: "5H / 7D", app: nil)
+      CompactSectionHeader(
+        title: strings.officialGrid, trailing: strings.fiveHourAndSevenDay, app: nil)
       // 概览官方区只有这一个分钟级时钟；每个圆环不再单独建立 TimelineView。
       TimelineView(.periodic(from: .now, by: 60)) { context in
         VStack(alignment: .leading, spacing: 0) {
@@ -87,7 +89,8 @@ enum SummaryMode: String, CaseIterable {
 
   @ViewBuilder private func dailySection(providers: [ProviderUsage]) -> some View {
     if !providers.isEmpty {
-      CompactSectionHeader(title: "SUB2API BRAND BLOCKS", trailing: "SPEND / LIMIT", app: .codex)
+      CompactSectionHeader(
+        title: strings.sub2APIBlocks, trailing: strings.spendAndLimit, app: .codex)
       ForEach(providers, id: \.provider.id) { usage in
         Sub2APIBrandRow(usage: usage, staleError: store.staleError(for: usage.provider.id))
           .frame(height: CompactLayout.dailyRowHeight)
@@ -172,8 +175,10 @@ enum SummaryMode: String, CaseIterable {
           .padding(.horizontal, CompactLayout.headHorizontalPadding)
           .frame(height: CompactLayout.headRowHeight)
         HStack(spacing: 0) {
-          SegmentedGauge(usage: usage, window: "five_hour", label: "5小时", now: now)
-          SegmentedGauge(usage: usage, window: "seven_day", label: "7天", now: now)
+          SegmentedGauge(
+            usage: usage, window: "five_hour", label: AppStrings.current.fiveHourShort, now: now)
+          SegmentedGauge(
+            usage: usage, window: "seven_day", label: AppStrings.current.sevenDayShort, now: now)
         }
         .padding(.horizontal, CompactLayout.stationHorizontalPadding)
         .frame(height: CompactLayout.stationRowHeight)
@@ -226,7 +231,8 @@ enum SummaryMode: String, CaseIterable {
     .overlay(alignment: .bottom) { CompactHairline() }
     .background(SummarySurface.opaque)
     .accessibilityElement(children: .combine)
-    .accessibilityLabel("\(usage.provider.name)，今日已用和上限：\(value ?? "暂无数据")")
+    .accessibilityLabel(
+      AppStrings.current.dailyUsageAccessibility(provider: usage.provider.name, value: value))
   }
 }
 
@@ -284,50 +290,38 @@ enum SummaryMode: String, CaseIterable {
 
   private var description: String {
     guard let metric = usage.windows.first(where: { $0.name == window }) else {
-      return "\(usage.provider.name) \(label)：暂无用量"
+      return AppStrings.current.gaugeNoUsage(provider: usage.provider.name, label: label)
     }
     let countdown = CompactCountdown.spoken(
       CompactCountdown.text(resetsAt: metric.resetsAt, now: now))
     let percent = SegmentedGaugeModel.clampedPercent(metric.utilization) ?? 0
-    return "\(usage.provider.name) \(label)：已用 \(percent)%，\(countdown)"
+    return AppStrings.current.gaugeUsage(
+      provider: usage.provider.name, label: label, percent: percent, countdown: countdown)
   }
 }
 
 /// 概览专用的短倒计时：只到分，不显示秒和具体时刻，零单位省略。
 /// 全部模式仍用 UsageFormat.resetText，两套文案互不影响。
 @MainActor enum CompactCountdown {
-  static let unknown = "时间未知"
-  static let elapsed = "等待刷新"
-  static let imminent = "1分内"
-
-  static func text(resetsAt raw: String?, now: Date) -> String {
-    guard let date = UsageFormat.date(raw) else { return unknown }
-    return text(to: date, now: now)
+  static func text(resetsAt raw: String?, now: Date, strings: AppStrings = .current) -> String {
+    guard let date = UsageFormat.date(raw) else { return strings.countdownUnknown }
+    return text(to: date, now: now, strings: strings)
   }
 
-  static func text(to date: Date, now: Date) -> String {
+  static func text(to date: Date, now: Date, strings: AppStrings = .current) -> String {
     let interval = date.timeIntervalSince(now)
-    if interval <= 0 { return elapsed }
-    if interval < 60 { return imminent }
+    if interval <= 0 { return strings.countdownElapsed }
+    if interval < 60 { return strings.countdownImminent }
     let minutes = Int(interval / 60)
     let days = minutes / (24 * 60)
     let hours = (minutes % (24 * 60)) / 60
     let remainder = minutes % 60
-    var text = ""
-    if days > 0 { text += "\(days)天" }
-    if hours > 0 { text += "\(hours)时" }
-    if remainder > 0 { text += "\(remainder)分" }
-    return text
+    return strings.compactDuration(days: days, hours: hours, minutes: remainder)
   }
 
   /// VoiceOver / tooltip 用的完整句子，避免把 "1分内" 读成 "1分内后刷新"。
-  static func spoken(_ text: String) -> String {
-    switch text {
-    case unknown: return "刷新时间未知"
-    case elapsed: return "等待刷新"
-    case imminent: return "1 分钟内刷新"
-    default: return "\(text)后刷新"
-    }
+  static func spoken(_ text: String, strings: AppStrings = .current) -> String {
+    strings.countdownSpoken(text)
   }
 }
 
@@ -398,13 +392,20 @@ enum SummaryMode: String, CaseIterable {
 
   private var chip: (title: String, tint: Color, help: String)? {
     if usage.status == .error, let error = usage.error {
-      return ("错误", .orange, error.message)
+      return (
+        AppStrings.current.error, .orange, AppStrings.current.errorMessage(for: error)
+      )
     }
     if let staleError {
-      return ("缓存", .orange, staleError.message)
+      return (
+        AppStrings.current.cached, .orange, AppStrings.current.errorMessage(for: staleError)
+      )
     }
     if usage.provider.isCurrent {
-      return ("当前", ProviderTheme.color(for: usage.provider.app), "当前使用中的 provider")
+      return (
+        AppStrings.current.current, ProviderTheme.color(for: usage.provider.app),
+        AppStrings.current.currentProvider
+      )
     }
     return nil
   }

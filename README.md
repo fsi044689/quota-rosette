@@ -16,6 +16,8 @@
 
 Native, local-first macOS menu bar monitor for Codex, Claude, and Sub2API quotas, built around an existing [CC Switch](https://github.com/farion1231/cc-switch) setup. QuotaRosette reads CC Switch's SQLite database without modifying it, queries each supported usage endpoint independently, and also provides the `usage-monitor` JSON CLI.
 
+The GUI automatically follows the first system preferred language after each app launch: identifiers starting with `zh` use Chinese; every other language, or no preferred language, uses English. There is no in-app language switcher.
+
 ## Screenshots
 
 <p align="center">
@@ -28,7 +30,7 @@ Native, local-first macOS menu bar monitor for Codex, Claude, and Sub2API quotas
 </p>
 <p align="center"><strong>All</strong></p>
 
-<p align="center"><sub>Provider names, usage values, limits, balances, and reset times shown above are synthetic.</sub></p>
+<p align="center"><sub>The screenshots use the Chinese GUI. Provider names, usage values, limits, balances, and reset times shown above are synthetic.</sub></p>
 
 ## Support matrix
 

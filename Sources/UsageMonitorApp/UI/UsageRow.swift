@@ -120,7 +120,7 @@ import UsageCore
   /// 金额下方那行：优先显示余额，其次显示计划名，两者都没有就不占位。
   private var moneyCaption: String? {
     if let balance = usage.balance, let text = UsageFormat.balanceText(balance) {
-      return "余额 \(text)"
+      return "\(AppStrings.current.balance) \(text)"
     }
     if let plan = RailMetricModel.planText(for: usage) { return plan }
     return nil
@@ -137,7 +137,6 @@ import UsageCore
         .font(.system(size: 8, weight: .heavy, design: .monospaced))
         .foregroundStyle(.tertiary)
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
         .frame(width: RailLayout.codeWidth, alignment: .leading)
       VStack(alignment: .leading, spacing: 4) {
         RailSegments(fraction: row.fraction, tint: row.tint)
@@ -165,7 +164,7 @@ import UsageCore
 /// 指标缺失时也占满一条轨道高度，行高保持可预测。
 struct RailPlaceholder: View {
   var body: some View {
-    Text("没有可显示的用量数据")
+    Text(AppStrings.current.noDisplayableUsage)
       .font(.system(size: 9))
       .foregroundStyle(.tertiary)
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -206,10 +205,12 @@ struct RailSegments: View {
         .truncationMode(.middle)
         .help(usage.provider.name)
       if usage.provider.isCurrent {
-        RailChip(title: "当前", tint: ProviderTheme.color(for: usage.provider.app))
+        RailChip(
+          title: AppStrings.current.current, tint: ProviderTheme.color(for: usage.provider.app))
       }
       if let staleError {
-        RailChip(title: "缓存", tint: .orange).help(staleError.message)
+        RailChip(title: AppStrings.current.cached, tint: .orange)
+          .help(AppStrings.current.errorMessage(for: staleError))
       }
       Spacer(minLength: 6)
       if let plan = RailMetricModel.planText(for: usage) {
@@ -217,7 +218,7 @@ struct RailSegments: View {
           .font(.system(size: 8, weight: .medium, design: .monospaced))
           .foregroundStyle(.tertiary)
           .lineLimit(1)
-          .help("计划：\(plan)")
+          .help(AppStrings.current.plan(plan))
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -367,68 +368,70 @@ struct RailMetricRow: Identifiable {
   }
 
   /// 26pt 列的窗口短码；完整窗口名保留在 help 文案里。
-  static func windowCode(_ raw: String) -> String {
-    switch raw {
-    case "five_hour": return "5H"
-    case "seven_day": return "7D"
-    case "seven_day_opus": return "7D·O"
-    case "seven_day_sonnet": return "7D·S"
-    case "30_day": return "30D"
-    case "unknown", "": return "WIN"
-    default:
-      let parts = raw.split(separator: "_")
-      if parts.count == 2, let count = Int(parts[0]) {
-        if parts[1] == "day" { return "\(count)D" }
-        if parts[1] == "hour" { return "\(count)H" }
-      }
-      return String(raw.uppercased().prefix(4))
-    }
+  static func windowCode(_ raw: String, strings: AppStrings = .current) -> String {
+    strings.windowCode(raw)
   }
 
-  static func rows(for usage: ProviderUsage, now: Date) -> [RailMetricRow] {
+  static func rows(
+    for usage: ProviderUsage, now: Date, strings: AppStrings = .current
+  ) -> [RailMetricRow] {
     guard usage.status != .error else { return [] }
     var rows: [RailMetricRow] = []
     let app = usage.provider.app
 
     for (index, window) in usage.windows.enumerated() {
-      let name = UsageFormat.windowName(window.name)
+      let name = UsageFormat.windowName(window.name, strings: strings)
       let reset = UsageFormat.date(window.resetsAt).map {
-        UsageFormat.resetText(to: $0, now: now)
+        UsageFormat.resetText(to: $0, now: now, strings: strings)
       }
       let percent = UsageFormat.percent(window.utilization)
       rows.append(
         RailMetricRow(
           id: "window-\(index)-\(window.name)",
-          code: windowCode(window.name),
+          code: windowCode(window.name, strings: strings),
           fraction: UsageFormat.fraction(window.utilization),
           percentText: percent,
-          caption: reset ?? "重置时间未知",
+          caption: reset ?? strings.resetUnknown,
           tint: ProviderTheme.metricColor(for: app, percent: window.utilization),
-          help: "\(name)：已用 \(percent)，\(reset ?? "重置时间未知")"
+          help: strings.windowHelp(
+            name: name, percent: percent, reset: reset ?? strings.resetUnknown)
         ))
     }
 
-    if let balance = usage.balance, let text = UsageFormat.balanceText(balance) {
+    if let balance = usage.balance, let text = UsageFormat.balanceText(balance, strings: strings) {
       // fraction 与右侧百分比同源，都是"已用"比例；caption 仍是剩余 / 总额。
       let usedFraction = UsageFormat.balanceFraction(balance)
       let usedPercent = usedFraction.map { $0 * 100 }
       rows.append(
         RailMetricRow(
-          id: "balance", code: "余额",
+          id: "balance", code: strings.railBalanceCode,
           fraction: usedFraction,
           percentText: usedPercent.map(UsageFormat.percent), caption: text,
           tint: ProviderTheme.metricColor(for: app, percent: usedPercent),
-          help: balanceHelp(text: text, usedPercent: usedPercent)))
+          help: balanceHelp(text: text, usedPercent: usedPercent, strings: strings)))
     }
 
     if let subscription = usage.sub2api?.subscription {
       rows.append(
         contentsOf: [
-          ("sub2api-daily", "今日", subscription.dailyUsageUSD, subscription.dailyLimitUSD),
-          ("sub2api-weekly", "本周", subscription.weeklyUsageUSD, subscription.weeklyLimitUSD),
-          ("sub2api-monthly", "本月", subscription.monthlyUsageUSD, subscription.monthlyLimitUSD),
-        ].compactMap { id, code, used, limit in
-          moneyRow(id: id, code: code, used: used, limit: limit, unit: "USD", app: app)
+          (
+            "sub2api-daily", strings.railDailyCode, strings.today,
+            subscription.dailyUsageUSD, subscription.dailyLimitUSD
+          ),
+          (
+            "sub2api-weekly", strings.railWeeklyCode, strings.thisWeek,
+            subscription.weeklyUsageUSD,
+            subscription.weeklyLimitUSD
+          ),
+          (
+            "sub2api-monthly", strings.railMonthlyCode, strings.thisMonth,
+            subscription.monthlyUsageUSD,
+            subscription.monthlyLimitUSD
+          ),
+        ].compactMap { id, code, label, used, limit in
+          moneyRow(
+            id: id, code: code, label: label, used: used, limit: limit, unit: "USD", app: app,
+            strings: strings)
         })
     }
 
@@ -438,31 +441,36 @@ struct RailMetricRow: Identifiable {
         used: extra.usedCredits, limit: extra.monthlyLimit, unit: extra.currency)
       rows.append(
         RailMetricRow(
-          id: "extra", code: "额外", fraction: fraction,
+          id: "extra", code: strings.railExtraCode, fraction: fraction,
           percentText: extra.utilization.map(UsageFormat.percent),
-          caption: text ?? "已启用",
+          caption: text ?? strings.enabled,
           tint: ProviderTheme.metricColor(for: app, percent: extra.utilization),
-          help: "额外用量：\(text ?? "已启用")"))
+          help: strings.extraUsage(text ?? strings.enabled)))
     }
 
-    if let credits = creditsText(for: usage) {
+    if let credits = creditsText(for: usage, strings: strings) {
       rows.append(
         RailMetricRow(
-          id: "credits", code: "积分", fraction: nil, percentText: nil,
+          id: "credits", code: strings.railCreditsCode, fraction: nil, percentText: nil,
           caption: credits, tint: ProviderTheme.color(for: app),
-          help: "积分：\(credits)"))
+          help: strings.credits(credits)))
     }
 
     return rows
   }
 
   /// Sub2API 头部已经展示了今日金额与余额，这里只保留其余指标。
-  static func moneyExtraRows(for usage: ProviderUsage, now: Date) -> [RailMetricRow] {
-    rows(for: usage, now: now).filter { $0.id != "sub2api-daily" && $0.id != "balance" }
+  static func moneyExtraRows(
+    for usage: ProviderUsage, now: Date, strings: AppStrings = .current
+  ) -> [RailMetricRow] {
+    rows(for: usage, now: now, strings: strings).filter {
+      $0.id != "sub2api-daily" && $0.id != "balance"
+    }
   }
 
   private static func moneyRow(
-    id: String, code: String, used: Double?, limit: Double?, unit: String?, app: AppKind
+    id: String, code: String, label: String, used: Double?, limit: Double?, unit: String?,
+    app: AppKind, strings: AppStrings
   ) -> RailMetricRow? {
     guard let text = UsageFormat.moneyPair(used: used, limit: limit, unit: unit) else { return nil }
     let fraction = UsageFormat.fraction(used: used, limit: limit)
@@ -472,7 +480,7 @@ struct RailMetricRow: Identifiable {
       percentText: percent.map(UsageFormat.percent),
       caption: text,
       tint: ProviderTheme.metricColor(for: app, percent: percent),
-      help: "\(code)：\(text)")
+      help: strings.metricValue(label: label, value: text))
   }
 
   /// 指标条数与时间无关（重置文案会变，行数不会），窗口定尺可以放心复用。
@@ -497,14 +505,16 @@ struct RailMetricRow: Identifiable {
   }
 
   /// 余额条上 caption 是剩余 / 总额，右侧百分比是已用，help 里把两个语义都写清楚。
-  private static func balanceHelp(text: String, usedPercent: Double?) -> String {
-    guard let usedPercent else { return "余额（剩余 / 总额）：\(text)" }
-    return "余额（剩余 / 总额）：\(text)，已用 \(UsageFormat.percent(usedPercent))"
+  private static func balanceHelp(
+    text: String, usedPercent: Double?, strings: AppStrings
+  ) -> String {
+    strings.balanceHelp(
+      value: text, usedPercent: usedPercent.map(UsageFormat.percent))
   }
 
-  private static func creditsText(for usage: ProviderUsage) -> String? {
+  private static func creditsText(for usage: ProviderUsage, strings: AppStrings) -> String? {
     guard let official = usage.official else { return nil }
-    if official.unlimitedCredits == true { return "不限" }
+    if official.unlimitedCredits == true { return strings.unlimited }
     guard let balance = official.creditBalance, !balance.isEmpty else { return nil }
     return balance
   }
@@ -514,12 +524,12 @@ struct ProviderStaleLine: View {
   let error: UsageError
 
   var body: some View {
-    Label("刷新失败，显示缓存数据", systemImage: "clock.arrow.circlepath")
+    Label(AppStrings.current.cachedRefreshFailure, systemImage: "clock.arrow.circlepath")
       .font(.system(size: 9))
       .foregroundStyle(.orange)
       .lineLimit(1)
       .frame(maxWidth: .infinity, alignment: .leading)
-      .help(error.message)
+      .help(AppStrings.current.errorMessage(for: error))
   }
 }
 
@@ -537,18 +547,22 @@ struct ProviderErrorLine: View {
       Spacer(minLength: 0)
     }
     .foregroundStyle(tint)
-    .help(error.message)
+    .help(text)
   }
 
   private enum Kind { case auth, config, transient, generic }
 
   private var kind: Kind {
+    if Self.isAuthenticationError(error) { return .auth }
     let code = error.code.lowercased()
-    if code.contains("credential") || code.contains("keychain") || code.contains("unauthorized") {
-      return .auth
-    }
     if code.hasPrefix("ccswitch_") { return .config }
     return error.transient ? .transient : .generic
+  }
+
+  private static func isAuthenticationError(_ error: UsageError) -> Bool {
+    let code = error.code.lowercased()
+    return code.contains("credential") || code.contains("keychain")
+      || code.contains("unauthorized")
   }
 
   private var symbol: String {
@@ -561,7 +575,11 @@ struct ProviderErrorLine: View {
   }
 
   private var text: String {
-    kind == .auth ? "需要重新登录" : error.message
+    Self.displayText(for: error)
+  }
+
+  static func displayText(for error: UsageError, strings: AppStrings = .current) -> String {
+    isAuthenticationError(error) ? strings.reAuthenticate : strings.errorMessage(for: error)
   }
 
   private var tint: Color {
@@ -635,22 +653,8 @@ struct StatusDot: View {
     }
   }
 
-  static func windowName(_ raw: String) -> String {
-    switch raw {
-    case "five_hour": return "5 小时"
-    case "seven_day": return "7 天"
-    case "seven_day_opus": return "7 天 · Opus"
-    case "seven_day_sonnet": return "7 天 · Sonnet"
-    case "30_day": return "30 天"
-    case "unknown", "": return "窗口"
-    default:
-      let parts = raw.split(separator: "_")
-      if parts.count == 2, let count = Int(parts[0]) {
-        if parts[1] == "day" { return "\(count) 天" }
-        if parts[1] == "hour" { return "\(count) 小时" }
-      }
-      return raw.replacingOccurrences(of: "_", with: " ")
-    }
+  static func windowName(_ raw: String, strings: AppStrings = .current) -> String {
+    strings.windowName(raw)
   }
 
   static func money(_ value: Double, unit: String?) -> String {
@@ -669,12 +673,12 @@ struct StatusDot: View {
     }
   }
 
-  static func balanceText(_ balance: Balance) -> String? {
+  static func balanceText(_ balance: Balance, strings: AppStrings = .current) -> String? {
     if let remaining = balance.remaining, let total = balance.total {
       return "\(money(remaining, unit: balance.unit)) / \(money(total, unit: balance.unit))"
     }
     if let remaining = balance.remaining { return money(remaining, unit: balance.unit) }
-    if let used = balance.used { return "已用 \(money(used, unit: balance.unit))" }
+    if let used = balance.used { return strings.used(money(used, unit: balance.unit)) }
     return nil
   }
 
@@ -702,28 +706,19 @@ struct StatusDot: View {
     return isoWithFractionalSeconds.date(from: raw) ?? iso.date(from: raw)
   }
 
-  private static let duration: DateComponentsFormatter = {
-    let formatter = DateComponentsFormatter()
-    formatter.allowedUnits = [.day, .hour, .minute]
-    formatter.maximumUnitCount = 2
-    formatter.unitsStyle = .short
-    formatter.zeroFormattingBehavior = .dropAll
-    return formatter
-  }()
-
-  static func resetText(to date: Date, now: Date) -> String {
+  static func resetText(to date: Date, now: Date, strings: AppStrings = .current) -> String {
     let interval = date.timeIntervalSince(now)
-    if interval <= 0 { return "已重置" }
-    if interval < 60 { return "1 分钟内重置" }
-    guard let text = duration.string(from: interval) else { return "" }
-    return "\(text)后重置"
+    if interval <= 0 { return strings.reset }
+    if interval < 60 { return strings.resetsWithinMinute }
+    guard let duration = strings.shortDuration(interval) else { return "" }
+    return strings.resetText(duration: duration)
   }
 
-  static func updatedText(_ date: Date?, now: Date) -> String {
-    guard let date else { return "尚未更新" }
+  static func updatedText(_ date: Date?, now: Date, strings: AppStrings = .current) -> String {
+    guard let date else { return strings.neverUpdated }
     let interval = now.timeIntervalSince(date)
-    if interval < 60 { return "刚刚更新" }
-    guard let text = duration.string(from: interval) else { return "已更新" }
-    return "\(text)前更新"
+    if interval < 60 { return strings.justUpdated }
+    guard let duration = strings.shortDuration(interval) else { return strings.updated }
+    return strings.updatedText(duration: duration)
   }
 }

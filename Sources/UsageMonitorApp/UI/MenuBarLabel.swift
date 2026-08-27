@@ -490,13 +490,19 @@ struct MenuBarRingPlan: Equatable {
       .onAppear { store.start() }
   }
 
-  static func description(for provider: MenuBarProviderState?) -> String {
+  static func description(
+    for provider: MenuBarProviderState?, strings: AppStrings = .current
+  ) -> String {
     guard let provider else { return "QuotaRosette" }
-    guard provider.status == .ok else { return "\(provider.name) · 查询失败" }
-    guard let utilization = provider.utilization else { return "\(provider.name) · 暂无用量" }
+    guard provider.status == .ok else {
+      return strings.menuBarDescription(provider: provider.name, state: strings.queryFailed)
+    }
+    guard let utilization = provider.utilization else {
+      return strings.menuBarDescription(provider: provider.name, state: strings.noUsage)
+    }
     let percent = UsageFormat.percent(utilization)
     // 陈旧态展示的是上一次成功的旧值，必须在 tooltip 与无障碍朗读里说清楚。
     guard provider.isStale else { return "\(provider.name) · \(percent)" }
-    return "\(provider.name) · \(percent) · 数据陈旧"
+    return "\(provider.name) · \(percent) · \(strings.staleData)"
   }
 }
