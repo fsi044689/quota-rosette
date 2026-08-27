@@ -1,0 +1,131 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to release (for example v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+
+jobs:
+  release:
+    runs-on: macos-26
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+
+      - name: Select Xcode 26.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+          test "$(xcode-select -p)" = /Applications/Xcode_26.2.app/Contents/Developer
+
+      - name: Assert Swift 6.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          swift --version | grep -Eq 'Swift version 6\.2|Apple Swift version 6\.2'
+
+      - name: Resolve dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift package resolve
+
+      - name: Strict format lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift format lint --strict --recursive Sources Tests Package.swift
+
+      - name: Run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test
+
+      - name: Build release CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift build -c release --product usage-monitor
+
+      - name: Package and validate app
+        shell: bash
+        env:
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            v*.*.*) ;;
+            *) echo "release tag must match v*.*.*: $TAG" >&2; exit 1 ;;
+          esac
+          scripts/package-release.sh
+          VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)"
+          TAG_VERSION="${TAG#v}"
+          test "$TAG_VERSION" = "$VERSION"
+          APP="$GITHUB_WORKSPACE/dist/QuotaRosette.app"
+          PLIST="$APP/Contents/Info.plist"
+          EXECUTABLE="$APP/Contents/MacOS/UsageMonitorApp"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PLIST")" = QuotaRosette
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$PLIST")" = APPL
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")" = UsageMonitorApp
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")" = QuotaRosette.icns
+          test -s "$APP/Contents/Resources/QuotaRosette.icns"
+          test -s "$APP/Contents/Resources/LICENSE"
+          test -s "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = "$VERSION"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = 1
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")" = 13.0
+          HOST_ARCH="$(uname -m)"
+          case "$HOST_ARCH" in
+            arm64|x86_64) EXPECTED_ARCH="$HOST_ARCH" ;;
+            *) echo "unsupported host architecture: $HOST_ARCH" >&2; exit 1 ;;
+          esac
+          FILE_OUTPUT="$(/usr/bin/file "$EXECUTABLE")"
+          case "$FILE_OUTPUT" in *universal*) echo "universal binary is not allowed" >&2; exit 1 ;; esac
+          printf '%s\n' "$FILE_OUTPUT" | /usr/bin/grep -Eq "$EXPECTED_ARCH"
+          /usr/bin/codesign --verify --deep --strict "$APP"
+          ZIP="$GITHUB_WORKSPACE/dist/QuotaRosette-v$VERSION-macos-$EXPECTED_ARCH-adhoc.zip"
+          CHECKSUM="$ZIP.sha256"
+          test -f "$ZIP"
+          test -s "$CHECKSUM"
+
+      - name: Create or reuse GitHub release and upload artifacts
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$RELEASE_TAG"
+          VERSION="${TAG#v}"
+          NOTES="$GITHUB_WORKSPACE/docs/releases/$TAG.md"
+          test -f "$NOTES"
+          HOST_ARCH="$(uname -m)"
+          case "$HOST_ARCH" in
+            arm64|x86_64) ARCH="$HOST_ARCH" ;;
+            *) echo "unsupported host architecture: $HOST_ARCH" >&2; exit 1 ;;
+          esac
+          ZIP="$GITHUB_WORKSPACE/dist/QuotaRosette-v$VERSION-macos-$ARCH-adhoc.zip"
+          CHECKSUM="$ZIP.sha256"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            :
+          else
+            gh release create "$TAG" --title "QuotaRosette $TAG" --notes-file "$NOTES"
+          fi
+          gh release upload "$TAG" "$ZIP" "$CHECKSUM" --clobber

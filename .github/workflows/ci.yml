@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo xcode-select -s /Applications/Xcode_26.2.app
+          xcodebuild -version
+          test "$(xcode-select -p)" = /Applications/Xcode_26.2.app/Contents/Developer
+
+      - name: Assert Swift 6.2
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version
+          swift --version | grep -Eq 'Swift version 6\.2|Apple Swift version 6\.2'
+
+      - name: Resolve dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift package resolve
+
+      - name: Strict format lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift format lint --strict --recursive Sources Tests Package.swift
+
+      - name: Run tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test
+
+      - name: Build release CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift build -c release --product usage-monitor
+
+      - name: Build and validate app
+        shell: bash
+        run: |
+          set -euo pipefail
+          scripts/build-app.sh >/dev/null
+          APP="$GITHUB_WORKSPACE/dist/QuotaRosette.app"
+          PLIST="$APP/Contents/Info.plist"
+          EXECUTABLE="$APP/Contents/MacOS/UsageMonitorApp"
+          test -d "$APP"
+          test -f "$PLIST"
+          test -x "$EXECUTABLE"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PLIST")" = QuotaRosette
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundlePackageType' "$PLIST")" = APPL
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")" = UsageMonitorApp
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$PLIST")" = QuotaRosette.icns
+          test -s "$APP/Contents/Resources/QuotaRosette.icns"
+          test -s "$APP/Contents/Resources/LICENSE"
+          test -s "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$PLIST")" = 0.1.0
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$PLIST")" = 1
+          test "$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$PLIST")" = 13.0
+          HOST_ARCH="$(uname -m)"
+          case "$HOST_ARCH" in
+            arm64|x86_64) EXPECTED_ARCH="$HOST_ARCH" ;;
+            *) echo "unsupported host architecture: $HOST_ARCH" >&2; exit 1 ;;
+          esac
+          FILE_OUTPUT="$(/usr/bin/file "$EXECUTABLE")"
+          printf '%s\n' "$FILE_OUTPUT"
+          case "$FILE_OUTPUT" in *universal*) echo "universal binary is not allowed" >&2; exit 1 ;; esac
+          printf '%s\n' "$FILE_OUTPUT" | /usr/bin/grep -Eq "$EXPECTED_ARCH"
+          /usr/bin/codesign --verify --deep --strict "$APP"

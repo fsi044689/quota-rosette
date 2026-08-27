@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="QuotaRosette">
+  <rect width="512" height="512" rx="108" fill="#11141A"/>
+  <rect x="13" y="13" width="486" height="486" rx="97" fill="none" stroke="#2A303B" stroke-width="3"/>
+  <circle cx="256" cy="256" r="170" fill="#171B23"/>
+  <g fill="none" stroke-linecap="round" stroke-width="52">
+    <path d="M 262.6 129.2 A 127 127 0 0 1 328.8 152.0" stroke="#55DDE0"/>
+    <path d="M 350.4 171.0 A 127 127 0 0 1 381.1 233.9" stroke="#FF6B6B"/>
+    <path d="M 382.8 262.6 A 127 127 0 0 1 360.0 328.8" stroke="#55DDE0"/>
+    <path d="M 341.0 350.4 A 127 127 0 0 1 278.1 381.1" stroke="#FF6B6B"/>
+    <path d="M 249.4 382.8 A 127 127 0 0 1 183.2 360.0" stroke="#55DDE0"/>
+    <path d="M 161.6 341.0 A 127 127 0 0 1 130.9 278.1" stroke="#FF6B6B"/>
+    <path d="M 129.2 249.4 A 127 127 0 0 1 152.0 183.2" stroke="#55DDE0"/>
+    <path d="M 171.0 161.6 A 127 127 0 0 1 233.9 130.9" stroke="#FF6B6B"/>
+  </g>
+  <circle cx="256" cy="256" r="76" fill="#11141A" stroke="#252B35" stroke-width="3"/>
+  <path d="M 310 310 L 383 383" fill="none" stroke="#11141A" stroke-linecap="round" stroke-width="43"/>
+  <path d="M 310 310 L 383 383" fill="none" stroke="#FF6B6B" stroke-linecap="round" stroke-width="25"/>
+  <circle cx="383" cy="383" r="9" fill="#55DDE0"/>
+</svg>
