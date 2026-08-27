@@ -76,7 +76,7 @@ Extract the archive into a temporary directory and repeat `codesign --verify`, `
 1. Review the final diff and rerun the full tests on the exact commit.
 2. Create an annotated `vX.Y.Z` tag and push it through the normal reviewed repository process.
 3. In the GitHub Releases UI, create a release for that existing tag.
-4. Use `docs/releases/vX.Y.Z.md` as the release description.
+4. Use `docs/releases/vX.Y.Z.md` as the release description. Links in that file must be absolute GitHub URLs because the same Markdown is rendered outside the repository file tree.
 5. Upload the `.zip` and `.zip.sha256` assets together.
 6. State prominently that the app is ad-hoc signed, non-notarized, and must be opened through Finder's Control-click/right-click **Open** flow after checksum verification.
 7. State the exact architecture and minimum macOS version. Do not claim Developer ID, notarization, Universal, Mac App Store, or automatic-update support.
