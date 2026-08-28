@@ -21,7 +21,7 @@ The bundle identifier (`com.sylar.ai-usage-monitor`), `AIUsageMonitor.*` prefere
 | `CSQLite` | System library | C module access to the system SQLite library | System SQLite |
 | `UsageCore` | Library | Models, read-only CC Switch repository, credential loading, HTTP clients, provider aggregation | `CSQLite`, TOMLKit, Security framework |
 | `usage-monitor` | Executable | JSON command-line interface over `UsageCore` | `UsageCore` |
-| `UsageMonitorApp` | Executable | SwiftUI/AppKit menu bar app, state, cache, and presentation | `UsageCore` |
+| `UsageMonitorApp` | Executable | SwiftUI/AppKit menu bar app, state, cache, and presentation | `UsageCore`, ServiceManagement |
 | `UsageCoreTests` | Test | Repository, parsing, HTTP, aggregation, and redaction behavior | `UsageCore`, `CSQLite` |
 | `UsageMonitorAppTests` | Test | Cache, refresh, formatting, layout, rendering, and app behavior | `UsageMonitorApp`, `UsageCore` |
 
@@ -90,6 +90,8 @@ It creates/repairs the directory at mode `0700` and the file at `0600`. Cache wr
 ## Presentation architecture
 
 `UsageMonitorMenuBarApp` owns one `UsageStore` and exposes only a `MenuBarExtra(.window)` scene.
+
+The settings menu can register the signed main app for Launch at Login through `SMAppService.mainApp`. The system service status is the only source of truth; the app does not mirror it into `UserDefaults` or write a LaunchAgent.
 
 ### Popover
 

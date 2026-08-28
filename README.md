@@ -91,6 +91,8 @@ To build from source:
 3. Unzip it and move `QuotaRosette.app` to `/Applications`.
 4. Because this release is ad-hoc signed, not Developer ID signed or notarized, Control-click or right-click `QuotaRosette.app`, choose **Open**, then confirm **Open**. This is the expected first-launch Gatekeeper path for the current release.
 
+Launch at Login is available in current source builds but is not included in the published v0.1.0 binary. It is off by default and requires QuotaRosette to be in `/Applications`. After moving it, use the app's **Startup** settings. Whether an ad-hoc-signed build can register depends on macOS accepting its current signature. If the service is unavailable or requires approval, use the provided button to inspect **System Settings > General > Login Items**.
+
 The v0.1.0 binary is Apple silicon (`arm64`). It is not a Universal binary and is not distributed through the Mac App Store.
 
 On first Claude refresh, macOS may ask whether QuotaRosette can access the `Claude Code-credentials` Keychain item. Choose **Allow** if you want Claude usage. Denying access affects Claude only; Codex and Sub2API providers continue independently. QuotaRosette never modifies the item.

@@ -4,6 +4,7 @@ import UsageCore
 
 @MainActor struct SummaryView: View {
   @ObservedObject var store: UsageStore
+  @ObservedObject var launchAtLogin: LaunchAtLoginModel
   private let strings = AppStrings.current
   @AppStorage("AIUsageMonitor.summaryMode") private var summaryMode: SummaryMode = .overview
   @AppStorage(SummaryPreferences.glassEffectKey) private var glassEffectEnabled =
@@ -11,7 +12,6 @@ import UsageCore
   @State private var scrollMetrics = SummaryScrollMetrics()
   @State private var legacyScrollContent = SummaryScrollContent()
   @State private var legacyScrollViewportHeight: CGFloat = 0
-
   fileprivate static let scrollSpace = "AIUsageMonitor.summaryScroll"
 
   var body: some View {
@@ -40,6 +40,7 @@ import UsageCore
     )
     .background(SummaryShellSurface(glassEnabled: glassEffectEnabled))
     .onAppear {
+      launchAtLogin.refreshStatus()
       store.start()
       Task { await store.refresh(force: false) }
     }
@@ -133,6 +134,9 @@ import UsageCore
       }
       Section(strings.appearance) {
         Toggle(strings.frostedGlass, isOn: $glassEffectEnabled)
+      }
+      Section(strings.startup) {
+        LaunchAtLoginMenuContent(model: launchAtLogin)
       }
     } label: {
       Image(systemName: "line.3.horizontal.decrease.circle")
@@ -323,6 +327,51 @@ import UsageCore
     .frame(height: SummaryWindowLayout.footerHeight)
     .background(SummaryShellSurface(glassEnabled: glassEffectEnabled))
     .overlay(alignment: .top) { CompactHairline() }
+  }
+}
+
+@MainActor
+private struct LaunchAtLoginMenuContent: View {
+  @ObservedObject var model: LaunchAtLoginModel
+  private let strings = AppStrings.current
+
+  var body: some View {
+    Group {
+      Toggle(
+        strings.launchAtLogin,
+        isOn: Binding(
+          get: { model.isEnabled },
+          set: { model.setEnabled($0) }
+        )
+      )
+      .disabled(!model.canToggle)
+
+      switch model.status {
+      case .requiresApproval:
+        Label(strings.launchAtLoginRequiresApproval, systemImage: "exclamationmark.triangle")
+      case .notFound:
+        Label(strings.launchAtLoginNotFound, systemImage: "info.circle")
+      case .unknown:
+        Label(strings.launchAtLoginUnknown, systemImage: "questionmark.circle")
+      case .notRegistered, .enabled:
+        EmptyView()
+      }
+
+      if model.canOpenSystemSettings {
+        Button {
+          model.openSystemSettingsLoginItems()
+        } label: {
+          Label(strings.openLoginItemsSettings, systemImage: "gear")
+        }
+      }
+
+      if let failure = model.failure {
+        Label(strings.launchAtLoginError(failure), systemImage: "exclamationmark.circle")
+      }
+    }
+    .onAppear {
+      model.refreshStatus()
+    }
   }
 }
 

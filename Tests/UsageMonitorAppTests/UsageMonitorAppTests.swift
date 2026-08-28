@@ -46,6 +46,20 @@ func representativeAppStrings() {
   #expect(english.officialAndRelay == "OFFICIAL + RELAY")
   #expect(chinese.spendAndLimit == "消费 / 上限")
   #expect(english.spendAndLimit == "SPEND / LIMIT")
+  #expect(chinese.startup == "启动")
+  #expect(english.startup == "Startup")
+  #expect(chinese.launchAtLogin == "登录时启动")
+  #expect(english.launchAtLogin == "Launch at Login")
+  #expect(chinese.launchAtLoginRequiresApproval == "已请求，需要在系统设置中批准")
+  #expect(
+    english.launchAtLoginRequiresApproval
+      == "Requested; approval is required in System Settings")
+  #expect(chinese.launchAtLoginNotFound == "macOS 尚未识别登录项，可尝试开启")
+  #expect(
+    english.launchAtLoginNotFound
+      == "macOS has not recognized the login item yet; try enabling it")
+  #expect(chinese.launchAtLoginUnknown == "无法确定登录时启动状态")
+  #expect(english.launchAtLoginUnknown == "Unable to determine the Launch at Login status")
   let tabFont = NSFont.systemFont(ofSize: 11, weight: .semibold)
   for title in [chinese.overview, chinese.all, english.overview, english.all] {
     let width = (title as NSString).size(withAttributes: [.font: tabFont]).width
@@ -74,7 +88,11 @@ func representativeAppStrings() {
     english.overview, english.all, english.live, english.quit, english.showOverview,
     english.showAll,
     english.noAvailableProviders, english.menuBarRotation, english.rotationInterval,
-    english.appearance, english.frostedGlass, english.chooseProviders, english.codexRails,
+    english.appearance, english.frostedGlass, english.startup, english.launchAtLogin,
+    english.launchAtLoginRequiresApproval, english.openLoginItemsSettings,
+    english.launchAtLoginNotFound, english.launchAtLoginUnknown,
+    english.launchAtLoginRegistrationFailed,
+    english.launchAtLoginUnregistrationFailed, english.chooseProviders, english.codexRails,
     english.officialAndRelay, english.claudeRails, english.officialGrid,
     english.fiveHourAndSevenDay, english.fiveHourShort, english.sevenDayShort,
     english.sub2APIBlocks, english.spendAndLimit, english.fetchingUsage, english.noData,
@@ -106,6 +124,200 @@ func representativeAppStrings() {
   for output in englishOutputs {
     #expect(!containsLocalizedCJKCopy(output), "English GUI output contains Chinese: \(output)")
   }
+}
+
+@MainActor
+@Test("Launch at Login reflects all system statuses without registering by default")
+func launchAtLoginReflectsSystemStatus() {
+  for status in LaunchAtLoginStatus.fixtureCases {
+    let service = FakeLaunchAtLoginService(status: status)
+    let model = LaunchAtLoginModel(service: service)
+
+    #expect(model.status == status)
+    #expect(model.isEnabled == (status == .enabled || status == .requiresApproval))
+    #expect(
+      model.canToggle
+        == (status == .notRegistered || status == .enabled || status == .requiresApproval
+          || status == .notFound))
+    #expect(
+      model.canOpenSystemSettings
+        == (status == .requiresApproval || status == .notFound || status == .unknown))
+    #expect(service.statusReadCount == 1)
+    #expect(service.registerCallCount == 0)
+    #expect(service.unregisterCallCount == 0)
+  }
+}
+
+@MainActor
+@Test("Launch at Login register and unregister are successful and idempotent")
+func launchAtLoginSuccessfulOperationsAreIdempotent() {
+  let service = FakeLaunchAtLoginService(status: .notRegistered)
+  let model = LaunchAtLoginModel(service: service)
+
+  model.setEnabled(false)
+  #expect(service.unregisterCallCount == 0)
+
+  model.setEnabled(true)
+  #expect(model.status == .enabled)
+  #expect(service.registerCallCount == 1)
+  model.setEnabled(true)
+  #expect(service.registerCallCount == 1)
+
+  model.setEnabled(false)
+  #expect(model.status == .notRegistered)
+  #expect(service.unregisterCallCount == 1)
+  model.setEnabled(false)
+  #expect(service.unregisterCallCount == 1)
+  #expect(model.failure == nil)
+}
+
+@MainActor
+@Test(
+  "Launch at Login approval is cancellable, not-found can register, and unknown stays disabled")
+func launchAtLoginApprovalAndUnavailableStatesStayAccurate() {
+  let service = FakeLaunchAtLoginService(status: .notRegistered)
+  service.statusAfterRegister = .requiresApproval
+  let model = LaunchAtLoginModel(service: service)
+
+  model.setEnabled(true)
+  #expect(model.status == .requiresApproval)
+  #expect(model.isEnabled)
+  #expect(model.canToggle)
+  #expect(model.canOpenSystemSettings)
+  #expect(model.failure == nil)
+  model.setEnabled(true)
+  #expect(service.registerCallCount == 1)
+
+  model.openSystemSettingsLoginItems()
+  #expect(service.openSettingsCallCount == 1)
+
+  model.setEnabled(false)
+  #expect(model.status == .notRegistered)
+  #expect(service.unregisterCallCount == 1)
+
+  service.status = .notFound
+  model.refreshStatus()
+  #expect(model.status == .notFound)
+  #expect(!model.isEnabled)
+  #expect(model.canToggle)
+  #expect(model.canOpenSystemSettings)
+  model.openSystemSettingsLoginItems()
+
+  service.statusAfterRegister = .enabled
+  model.setEnabled(true)
+  #expect(model.status == .enabled)
+  #expect(service.registerCallCount == 2)
+
+  service.status = .unknown
+  model.refreshStatus()
+  #expect(model.status == .unknown)
+  #expect(!model.isEnabled)
+  #expect(!model.canToggle)
+  #expect(model.canOpenSystemSettings)
+  model.openSystemSettingsLoginItems()
+  #expect(service.openSettingsCallCount == 3)
+}
+
+@MainActor
+@Test("Launch at Login failures restore system truth and expose only safe localized errors")
+func launchAtLoginFailuresUseSystemStatusAndSafeCopy() {
+  let chinese = AppStrings(language: .chinese)
+  let english = AppStrings(language: .english)
+  let service = FakeLaunchAtLoginService(status: .notRegistered)
+  service.registerFails = true
+  service.statusAfterRegister = .requiresApproval
+  let model = LaunchAtLoginModel(service: service)
+
+  model.setEnabled(true)
+  #expect(model.status == .requiresApproval)
+  #expect(model.failure == nil)
+
+  service.status = .notRegistered
+  service.statusAfterRegister = .notRegistered
+  model.refreshStatus()
+  model.setEnabled(true)
+  #expect(model.status == .notRegistered)
+  #expect(model.failure == .registration)
+  #expect(chinese.launchAtLoginError(.registration) == "无法启用登录时启动，请重试")
+  #expect(
+    english.launchAtLoginError(.registration) == "Unable to enable Launch at Login. Try again")
+
+  model.refreshStatus()
+  #expect(model.status == .notRegistered)
+  #expect(model.failure == nil)
+
+  service.status = .requiresApproval
+  service.unregisterFails = true
+  service.statusAfterUnregister = .requiresApproval
+  model.refreshStatus()
+  model.setEnabled(false)
+  #expect(model.status == .requiresApproval)
+  #expect(model.isEnabled)
+  #expect(model.canToggle)
+  #expect(model.failure == .unregistration)
+  #expect(chinese.launchAtLoginError(.unregistration) == "无法关闭登录时启动，请重试")
+  #expect(
+    english.launchAtLoginError(.unregistration)
+      == "Unable to disable Launch at Login. Try again")
+
+  service.unregisterFails = false
+  service.statusAfterUnregister = .notRegistered
+  model.setEnabled(false)
+  #expect(model.status == .notRegistered)
+  #expect(model.failure == nil)
+}
+
+extension LaunchAtLoginStatus {
+  fileprivate static let fixtureCases: [LaunchAtLoginStatus] = [
+    .notRegistered, .enabled, .requiresApproval, .notFound, .unknown,
+  ]
+}
+
+@MainActor
+private final class FakeLaunchAtLoginService: LaunchAtLoginServicing {
+  private var storedStatus: LaunchAtLoginStatus
+  private(set) var statusReadCount = 0
+  var statusAfterRegister: LaunchAtLoginStatus = .enabled
+  var statusAfterUnregister: LaunchAtLoginStatus = .notRegistered
+  var registerFails = false
+  var unregisterFails = false
+  private(set) var registerCallCount = 0
+  private(set) var unregisterCallCount = 0
+  private(set) var openSettingsCallCount = 0
+
+  var status: LaunchAtLoginStatus {
+    get {
+      statusReadCount += 1
+      return storedStatus
+    }
+    set {
+      storedStatus = newValue
+    }
+  }
+
+  init(status: LaunchAtLoginStatus) {
+    self.storedStatus = status
+  }
+
+  func register() throws {
+    registerCallCount += 1
+    status = statusAfterRegister
+    if registerFails { throw FakeLaunchAtLoginServiceError.operationFailed }
+  }
+
+  func unregister() throws {
+    unregisterCallCount += 1
+    status = statusAfterUnregister
+    if unregisterFails { throw FakeLaunchAtLoginServiceError.operationFailed }
+  }
+
+  func openSystemSettingsLoginItems() {
+    openSettingsCallCount += 1
+  }
+}
+
+private enum FakeLaunchAtLoginServiceError: Error {
+  case operationFailed
 }
 
 private func containsLocalizedCJKCopy(_ value: String) -> Bool {
@@ -1216,8 +1428,11 @@ func providerSourceFailurePreservesCache() async throws {
 }
 
 @MainActor
-@Test("Calendar day change forces refresh without preemptively zeroing cached usage")
-func calendarDayChangeForcesRefresh() async throws {
+@Test(
+  "Background system notifications force one main-actor refresh without zeroing cached usage",
+  arguments: ForcedRefreshTrigger.allCases)
+private func backgroundSystemNotificationForcesRefresh(_ trigger: ForcedRefreshTrigger) async throws
+{
   let temporaryDirectory = try TemporaryDirectory()
   let database = try Sub2APIProviderDatabase(directory: temporaryDirectory)
   let defaultsFixture = IsolatedUserDefaults()
@@ -1234,6 +1449,7 @@ func calendarDayChangeForcesRefresh() async throws {
     kind: .sub2api
   )
   let cachedSnapshot = UsageSnapshot(
+    generatedAt: Date().addingTimeInterval(60),
     providers: [
       ProviderUsage(
         provider: provider,
@@ -1267,8 +1483,10 @@ func calendarDayChangeForcesRefresh() async throws {
 
   store.start()
   #expect(store.snapshot?.providers.first?.sub2api?.subscription?.dailyUsageUSD == cachedDailyUsage)
+  for _ in 0..<3 { await Task.yield() }
+  #expect(await http.requestCount() == 0)
 
-  notificationCenter.post(name: .NSCalendarDayChanged, object: nil)
+  await postInBackground(trigger.name, to: notificationCenter)
   await http.waitUntilRequested()
 
   #expect(store.isRefreshing)
@@ -1278,7 +1496,30 @@ func calendarDayChangeForcesRefresh() async throws {
   await http.complete()
 
   #expect(await waitForDailyUsage(1.25, in: store))
+  #expect(await waitForRefreshToDrain(in: store))
+  #expect(!store.isRefreshing)
   #expect(await http.requestCount() == 1)
+}
+
+private enum ForcedRefreshTrigger: String, CaseIterable, Sendable {
+  case calendarDayChanged
+  case didWake
+
+  var name: Notification.Name {
+    switch self {
+    case .calendarDayChanged: return .NSCalendarDayChanged
+    case .didWake: return NSWorkspace.didWakeNotification
+    }
+  }
+}
+
+private func postInBackground(_ name: Notification.Name, to center: NotificationCenter) async {
+  await withCheckedContinuation { continuation in
+    DispatchQueue.global(qos: .userInitiated).async {
+      center.post(name: name, object: nil)
+      continuation.resume()
+    }
+  }
 }
 
 private func descriptor(
@@ -1421,6 +1662,19 @@ private func waitForDailyUsage(_ expected: Double, in store: UsageStore) async -
       return true
     }
     await Task.yield()
+  }
+  return false
+}
+
+@MainActor
+private func waitForRefreshToDrain(in store: UsageStore) async -> Bool {
+  for _ in 0..<10_000 {
+    if !store.isRefreshing {
+      await Task.yield()
+      if !store.isRefreshing { return true }
+    } else {
+      await Task.yield()
+    }
   }
   return false
 }
@@ -1968,12 +2222,18 @@ func summaryOverviewDefaultHeight() throws {
   // MenuBarExtra(.window) 只认明确高度：系统提议再大或再小都不能改写根视图高度。
   // 仅有 idealHeight/maxHeight 时这两次会分别塌成 620 与提议值，正是真实弹窗只有 317pt 的原因。
   // 离屏 host 的绝对像素值带固定噪声，不能代表 live CGWindow，所以这里只断言"不随提议变化"。
+  let launchAtLoginService = FakeLaunchAtLoginService(status: .notRegistered)
+  let launchAtLogin = LaunchAtLoginModel(service: launchAtLoginService)
   let controller = NSHostingController(
-    rootView: SummaryView(store: store).defaultAppStorage(fixture.defaults))
+    rootView: SummaryView(store: store, launchAtLogin: launchAtLogin)
+      .defaultAppStorage(fixture.defaults))
   let small = controller.sizeThatFits(in: NSSize(width: 420, height: 200)).height
   let large = controller.sizeThatFits(in: NSSize(width: 420, height: 900)).height
   #expect(small == large, "root height follows the proposal: \(small) vs \(large)")
   #expect(controller.sizeThatFits(in: NSSize(width: 420, height: 900)).width == 420)
+  #expect(launchAtLoginService.statusReadCount == 1)
+  #expect(launchAtLoginService.registerCallCount == 0)
+  #expect(launchAtLoginService.unregisterCallCount == 0)
 }
 
 @MainActor

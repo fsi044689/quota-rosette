@@ -21,7 +21,11 @@ let package = Package(
       linkerSettings: [.linkedFramework("Security")]
     ),
     .executableTarget(name: "usage-monitor", dependencies: ["UsageCore"]),
-    .executableTarget(name: "UsageMonitorApp", dependencies: ["UsageCore"]),
+    .executableTarget(
+      name: "UsageMonitorApp",
+      dependencies: ["UsageCore"],
+      linkerSettings: [.linkedFramework("ServiceManagement")]
+    ),
     .testTarget(name: "UsageCoreTests", dependencies: ["UsageCore", "CSQLite"]),
     .testTarget(
       name: "UsageMonitorAppTests",

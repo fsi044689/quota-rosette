@@ -91,6 +91,8 @@ GUI 会在每次应用启动时自动跟随系统首选语言：首个语言标�
 3. 解压并将 `QuotaRosette.app` 移到 `/Applications`。
 4. 当前 release 仅为 ad-hoc 签名，没有 Developer ID 签名或公证。按住 Control 点击或右键点击应用，选择**打开**，再确认**打开**。这是当前版本预期的首次 Gatekeeper 打开方式。
 
+当前源码构建已支持登录时启动，但已发布的 v0.1.0 二进制尚不包含此功能。该功能默认关闭，且必须先将 QuotaRosette 移到 `/Applications`。移动后可使用应用设置菜单的**启动**分区。ad-hoc 签名构建能否注册取决于 macOS 是否接受当前签名；若服务不可用或需要批准，请使用应用提供的按钮检查**系统设置 > 通用 > 登录项**。
+
 v0.1.0 二进制为 Apple silicon (`arm64`)，不是 Universal binary，也不通过 Mac App Store 分发。
 
 首次刷新 Claude 时，macOS 可能询问 QuotaRosette 是否可以访问 Keychain 中的 `Claude Code-credentials`。需要 Claude 用量时请选择**允许**。拒绝只影响 Claude，Codex 和 Sub2API 仍会独立工作。QuotaRosette 不会修改该条目。

@@ -339,11 +339,17 @@ final class UsageStore: ObservableObject {
     notificationCenter: NotificationCenter
   ) {
     notificationCancellables.store(
-      notificationCenter.publisher(for: name).sink { [weak self] _ in
-        Task { @MainActor [weak self] in
-          await self?.refresh(force: true)
-        }
-      })
+      notificationCenter.publisher(for: name)
+        .receive(on: DispatchQueue.main)
+        .sink { [weak self] _ in
+          self?.refreshAfterSystemNotification()
+        })
+  }
+
+  private func refreshAfterSystemNotification() {
+    Task { [weak self] in
+      await self?.refresh(force: true)
+    }
   }
 
   private func startMenuBarRotation() {

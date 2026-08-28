@@ -5,10 +5,12 @@ import SwiftUI
 @main
 struct UsageMonitorMenuBarApp: App {
   @StateObject private var store = UsageStore()
+  @StateObject private var launchAtLogin = LaunchAtLoginModel(
+    service: SystemLaunchAtLoginService())
 
   var body: some Scene {
     MenuBarExtra {
-      SummaryView(store: store)
+      SummaryView(store: store, launchAtLogin: launchAtLogin)
     } label: {
       MenuBarLabel(store: store)
     }

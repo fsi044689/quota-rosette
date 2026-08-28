@@ -39,6 +39,30 @@ struct AppStrings: Sendable {
   var rotationInterval: String { text("切换间隔", "Rotation Interval") }
   var appearance: String { text("外观", "Appearance") }
   var frostedGlass: String { text("毛玻璃效果", "Frosted Glass") }
+  var startup: String { text("启动", "Startup") }
+  var launchAtLogin: String { text("登录时启动", "Launch at Login") }
+  var launchAtLoginRequiresApproval: String {
+    text(
+      "已请求，需要在系统设置中批准",
+      "Requested; approval is required in System Settings")
+  }
+  var openLoginItemsSettings: String {
+    text("打开登录项设置", "Open Login Items Settings")
+  }
+  var launchAtLoginNotFound: String {
+    text(
+      "macOS 尚未识别登录项，可尝试开启",
+      "macOS has not recognized the login item yet; try enabling it")
+  }
+  var launchAtLoginUnknown: String {
+    text("无法确定登录时启动状态", "Unable to determine the Launch at Login status")
+  }
+  var launchAtLoginRegistrationFailed: String {
+    text("无法启用登录时启动，请重试", "Unable to enable Launch at Login. Try again")
+  }
+  var launchAtLoginUnregistrationFailed: String {
+    text("无法关闭登录时启动，请重试", "Unable to disable Launch at Login. Try again")
+  }
   var chooseProviders: String { text("选择要显示的 provider", "Choose providers to display") }
   var codexRails: String { text("CODEX 额度明细", "CODEX QUOTA DETAILS") }
   var officialAndRelay: String { text("官方 + Relay", "OFFICIAL + RELAY") }
@@ -101,6 +125,13 @@ struct AppStrings: Sendable {
 
   func seconds(_ value: Int) -> String {
     text("\(value) 秒", "\(value) seconds")
+  }
+
+  func launchAtLoginError(_ failure: LaunchAtLoginFailure) -> String {
+    switch failure {
+    case .registration: return launchAtLoginRegistrationFailed
+    case .unregistration: return launchAtLoginUnregistrationFailed
+    }
   }
 
   func sourceWarning(hasCachedData: Bool) -> String {
